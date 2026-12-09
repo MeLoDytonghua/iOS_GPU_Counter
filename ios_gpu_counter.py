@@ -2194,7 +2194,7 @@ class GpuCounterApp:
             output = csv.writer(sys.stdout, lineterminator="\n")
             output.writerow(["Counter", "单位 / Unit", "说明 / Description"])
             for counter in counters:
-                output.writerow([counter.name, counter.unit or " / ", counter.description])
+                output.writerow([counter.name, counter.unit or "unknown / 未证实", counter.description])
             print_status(f"{len(counters)} 项指标；兼容 / compatibility={device['compatibility']}。只读取元数据，未保存样本。")
         if self.options.command == "doctor" and not failed:
             print_status("服务检查通过；未启动采样，不代表数据完整性或跨设备验收。下一步运行 counters 或 capture。")
