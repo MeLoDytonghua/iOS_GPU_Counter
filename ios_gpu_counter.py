@@ -502,8 +502,8 @@ class GpuCounterService(DTXService):
     # 装饰器把调用编码为设备 RPC；类型声明控制协议整数宽度，函数体不是空操作。
     # The decorator encodes a device RPC; annotations set protocol integer widths, so the stub is not a no-op.
     @dtx_method("configureCounters:counterProfile:interval:windowLimit:tracingPID:")
-    async def configure(self, accelerator: PInt64, profile: PInt64, interval: PInt64,
-                        window: PInt64, pid: PInt32): ...
+    async def configure(self, configuration_value: PInt64, counter_profile: PInt64, protocol_interval: PInt64,
+                        window_limit: PInt64, tracing_pid: PInt32): ...
 
     @dtx_method("startCollectingCounters")
     async def start(self): ...
@@ -1559,8 +1559,11 @@ class DeviceSession:
             raise ValueError("invalid_mach_timebase")
         self.report_check("设备时间基准 / timebase", f"{mach[1]}/{mach[2]}")
         if configure:
-            reply = await wait_for_stage(service.configure(PInt64(gpu["accelerator-id"]), PInt64(self.options.counter_profile),
-                                                       PInt64(self.options.sampling_interval), PInt64(self.options.window_limit), PInt32(-1)),
+            # 第一参数取自 accelerator-id，但尚未确证它在设备端的含义。
+            # Source the first argument from accelerator-id; its device-side meaning remains unconfirmed.
+            configuration_value = gpu["accelerator-id"]
+            reply = await wait_for_stage(service.configure(PInt64(configuration_value), PInt64(self.options.counter_profile),
+                                                       PInt64(self.options.protocol_interval), PInt64(self.options.window_limit), PInt32(-1)),
                                      self.options.timeout, "configure", stop_event)
             if debug is not None:
                 debug.record("rpc.configure", reply)
@@ -1569,7 +1572,7 @@ class DeviceSession:
         # 仅标注既有验收范围，不选择公式、不修正数值，也不拒绝其他设备。
         # Label prior acceptance scope only; never select formulas, correct values or reject other devices here.
         verified = (model == "iPhone14,2" and provider.product_version == "18.5" and gpu.get("device-name") == "A15"
-                    and self.options.counter_profile == 3 and self.options.sampling_interval == 0 and self.options.window_limit == -1)
+                    and self.options.counter_profile == 3 and self.options.protocol_interval == 0 and self.options.window_limit == -1)
         device = {"model": model, "ios_version": provider.product_version, "gpu_name": gpu.get("device-name"),
                   "compatibility": "validated_baseline" if verified else "unverified"}
         self.report_check("兼容范围 / compatibility", "已验证基线 / validated baseline" if verified else "未验证 / unverified")
@@ -2009,8 +2012,10 @@ class GpuCounterApp:
                                          epilog="建议流程 / Workflow: devices → doctor → counters → capture；Ctrl+C 停止录制")
         # 内部固定策略不是命令行选项；不向操作者暴露协议参数或定时录制。
         # Fixed runtime policy is not a CLI option; operators do not configure protocol details or timed capture.
+        # protocol_interval 是单位未确认的设备协议值；report_interval 是主机聚合窗口秒数。
+        # protocol_interval is a device protocol value with unconfirmed units; report_interval is the host aggregation window in seconds.
         parser.set_defaults(timeout=10, connect_timeout=30, shutdown_timeout=25, idle_timeout=30,
-                            report_interval=1, counter_profile=3, sampling_interval=0, window_limit=-1)
+                            report_interval=1, counter_profile=3, protocol_interval=0, window_limit=-1)
         sub = parser.add_subparsers(dest="command", required=True, title="命令 / Commands")
         capture = sub.add_parser("capture", allow_abbrev=False,
                                  help="持续采集，Ctrl+C 结束并保存 / capture until Ctrl+C")
